@@ -150,17 +150,39 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
    ------------------------------------------------------------------ */
 const BACKENDS = [
   {
-    id: 'WeReCooking2/Dust3R-TripoSR',
-    url: 'https://werecooking2-dust3r-triposr.hf.space',
-    label: 'TripoSR',
-    steps: async (f, ui) => {
+    id: 'stabilityai/stable-fast-3d',
+    base: 'https://stabilityai-stable-fast-3d.hf.space',
+    label: 'SF3D',
+    steps: async (f, ui, base) => {
       ui.stage(2);
-      const up = await uploadFile('https://werecooking2-dust3r-triposr.hf.space', f);
-      const pre = await callApi('https://werecooking2-dust3r-triposr.hf.space', 'preprocess', [up, true, 0.85], ui);
+      const up = await uploadFile(base, f);
       ui.stage(3);
-      const img = pre[0];
-      const out = await callApi('https://werecooking2-dust3r-triposr.hf.space', 'generate', [img, 256], ui);
+      const out = await callApi(base, 'run_button', [up, 0.85, 'None', -1, 1024], ui);
+      return out[1];
+    }
+  },
+  {
+    id: 'microsoft/TRELLIS.2',
+    base: 'https://microsoft-trellis-2.hf.space',
+    label: 'TRELLIS.2',
+    steps: async (f, ui, base) => {
+      ui.stage(2);
+      const up = await uploadFile(base, f);
+      ui.stage(3);
+      const out = await callApi(base, 'generate_glb', [up, 0, '512', 7.5, 0.7, 12, 5.0, 7.5, 0.5, 12, 3.0, 1.0, 0.0, 12, 3.0, 300000, 1024], ui);
       return out[0];
+    }
+  },
+  {
+    id: 'tencent/Hunyuan3D-2.1',
+    base: 'https://tencent-hunyuan3d-2-1.hf.space',
+    label: 'Hunyuan3D-2.1',
+    steps: async (f, ui, base) => {
+      ui.stage(2);
+      const up = await uploadFile(base, f);
+      ui.stage(3);
+      const out = await callApi(base, 'generation_all', [up, null, null, null, null, 20, 5.0, 1234, 192, true, 8000, true], ui);
+      return out[1] || out[0];
     }
   }
 ];
@@ -310,7 +332,7 @@ goBtn.addEventListener('click', async () => {
   for (const b of BACKENDS) {
     try {
       const file = await shrink(pickedFile);
-      const glb = await b.steps(file, ui);
+      const glb = await b.steps(file, ui, b.base);
       const url = (glb && (glb.url || glb.path)) || (typeof glb === 'string' ? glb : null);
       if (!url) throw new Error('مالقيتش ملف المجسم في الرد');
       await showModel(url);
@@ -321,6 +343,11 @@ goBtn.addEventListener('click', async () => {
     } catch (e) {
       console.error(b.id, e);
       lastErr = e;
+      const msg = String((e && e.message) || e);
+      if (/zero.?gpu|quota|exceeded/i.test(msg)) {
+        lastErr = new Error('خلصت الحصة المجانية بتاعة Hugging Face النهاردة. الحصة بتترجع تتصفّر كل يوم، فجرّب تاني بكرة، أو استخدم حسابك على Hugging Face من المتصفح بتاعك.');
+        break;
+      }
     }
   }
   clearInterval(timerId); timerId = null;
@@ -329,7 +356,8 @@ goBtn.addEventListener('click', async () => {
     progressCard.classList.remove('on');
     uploadCard.style.display = 'block';
     goBtn.disabled = false;
-    setErr('مش قادر أطلع المجسم دلوقتي: ' + (lastErr.message || lastErr) + ' جرّب تاني بعد شوية.');
+    const m = String(lastErr.message || lastErr);
+    setErr(/خلصت الحصة/.test(m) ? m : ('مش قادر أطلع المجسم دلوقتي: ' + m + ' جرّب تاني بعد شوية.'));
   }
 });
 
