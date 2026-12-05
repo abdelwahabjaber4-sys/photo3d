@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>صورة → مجسم 3D</title>
+<meta name="description" content="ارفع صورة، تطلعلك مجسم ثلاثي الأبعاد تقدر تلفّه من كل ناحية وتنزّله.">
+<style>
+  :root{
+    --bg:#080b10; --card:#111823; --card2:#0d131c; --line:#1f2b3a;
+    --txt:#eaf0f7; --dim:#8b9bb0; --accent:#3ddc9a; --accent2:#2bb3ff; --warn:#ffb84d; --err:#ff6b6b;
+    --r:18px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:radial-gradient(1200px 600px at 50% -10%, #12202e 0%, var(--bg) 60%);
+    color:var(--txt);
+    font-family:"SF Arabic","Geeza Pro","Noto Naskh Arabic","Segoe UI",system-ui,-apple-system,sans-serif;
+    min-height:100vh; line-height:1.6; -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:720px;margin:0 auto;padding:22px 16px 48px}
+  header{text-align:center;margin:10px 0 22px}
+  header h1{font-size:clamp(24px,6vw,34px);margin:0 0 8px;letter-spacing:-.3px}
+  header p{margin:0;color:var(--dim);font-size:15px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px;margin-bottom:16px}
+  .drop{
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+    border:2px dashed #2b3b4f;border-radius:14px;padding:34px 16px;cursor:pointer;
+    transition:border-color .15s, background .15s; text-align:center; min-height:180px;
+  }
+  .drop:hover,.drop.over{border-color:var(--accent);background:#0e1a19}
+  .drop .ico{font-size:34px;line-height:1}
+  .drop b{font-size:17px;font-weight:600}
+  .drop span{color:var(--dim);font-size:13px}
+  #previewBox{display:none;gap:14px;align-items:center}
+  #previewBox.on{display:flex}
+  #preview{width:104px;height:104px;object-fit:cover;border-radius:12px;border:1px solid var(--line);flex:0 0 auto}
+  .meta{min-width:0}
+  .meta .name{font-size:14px;color:var(--txt);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:46vw}
+  .meta .sub{font-size:12px;color:var(--dim)}
+  .btn{
+    appearance:none;border:0;border-radius:12px;padding:14px 18px;font-size:16px;font-weight:600;
+    font-family:inherit;cursor:pointer;width:100%;transition:transform .06s,opacity .15s;
+    background:linear-gradient(180deg,var(--accent),#27b57c);color:#04120c;
+  }
+  .btn:active{transform:scale(.99)}
+  .btn[disabled]{opacity:.45;cursor:not-allowed}
+  .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--txt)}
+  .btn.small{padding:11px 14px;font-size:14px;width:auto}
+  .row{display:flex;gap:10px;margin-top:14px}
+  .row .btn{flex:1}
+  /* progress */
+  #progress{display:none}
+  #progress.on{display:block}
+  .stages{list-style:none;margin:0 0 14px;padding:0;display:flex;flex-direction:column;gap:10px}
+  .stages li{display:flex;align-items:center;gap:10px;color:var(--dim);font-size:14px}
+  .dot{width:22px;height:22px;border-radius:50%;border:2px solid #2b3b4f;display:grid;place-items:center;font-size:12px;flex:0 0 auto}
+  .stages li.active{color:var(--txt)}
+  .stages li.active .dot{border-color:var(--accent2);color:var(--accent2)}
+  .stages li.done{color:#bfe9d6}
+  .stages li.done .dot{border-color:var(--accent);background:var(--accent);color:#04120c}
+  .bar{height:6px;background:#16202c;border-radius:99px;overflow:hidden}
+  .bar i{display:block;height:100%;width:30%;background:linear-gradient(90deg,var(--accent2),var(--accent));border-radius:99px;animation:slide 1.4s ease-in-out infinite}
+  @keyframes slide{0%{margin-inline-start:-30%}100%{margin-inline-start:100%}}
+  .hint{color:var(--dim);font-size:13px;margin:12px 0 0}
+  .timer{font-variant-numeric:tabular-nums;color:var(--txt);font-size:13px;margin:8px 0 0}
+  /* viewer */
+  #result{display:none}
+  #result.on{display:block}
+  #viewer{width:100%;aspect-ratio:1/1;background:radial-gradient(circle at 50% 35%,#1a2736,#0a0f16 70%);border-radius:14px;border:1px solid var(--line);overflow:hidden;position:relative;touch-action:none}
+  #viewer canvas{display:block;width:100%;height:100%}
+  .vbadge{position:absolute;inset-inline-start:10px;bottom:10px;background:#0a121bcc;border:1px solid var(--line);color:var(--dim);font-size:11px;padding:5px 9px;border-radius:99px;pointer-events:none}
+  .err{background:#2a1214;border:1px solid #5a2530;color:#ffc9c9;border-radius:12px;padding:12px 14px;font-size:14px;margin-top:12px;display:none}
+  .err.on{display:block}
+  footer{color:#5f7186;font-size:12px;text-align:center;margin-top:22px;line-height:1.8}
+  a{color:var(--accent2)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>من صورة لمجسم 3D</h1>
+    <p>ارفع صورة أي حاجة، وطلعلك مجسم ثلاثي الأبعاد تلفّه بإيدك وتنزّله.</p>
+  </header>
+
+  <section class="card" id="uploadCard">
+    <div class="drop" id="drop">
+      <div class="ico">🖼️</div>
+      <b>اختار صورة أو اسحبها هنا</b>
+      <span>أفضل نتيجة: حاجة واحدة في الصورة، والخلفية بسيطة</span>
+      <input type="file" id="file" accept="image/*" hidden>
+    </div>
+    <div id="previewBox">
+      <img id="preview" alt="الصورة المختارة">
+      <div class="meta">
+        <div class="name" id="fileName">صورة</div>
+        <div class="sub" id="fileSub"></div>
+      </div>
+      <button class="btn ghost small" id="clearBtn" type="button">غيّر</button>
+    </div>
+    <div class="row">
+      <button class="btn" id="goBtn" type="button" disabled>حوّل الصورة لمجسم</button>
+    </div>
+  </section>
+
+  <section class="card" id="progress">
+    <ul class="stages" id="stages">
+      <li id="st1"><span class="dot">1</span><span>رفع الصورة</span></li>
+      <li id="st2"><span class="dot">2</span><span>عزل الخلفية وتجهيز الصورة</span></li>
+      <li id="st3"><span class="dot">3</span><span>بناء المجسم الثلاثي الأبعاد</span></li>
+    </ul>
+    <div class="bar"><i></i></div>
+    <p class="timer" id="timer">٠ ثانية</p>
+    <p class="hint" id="hint">التوليد بيتم على معالجات مجانية، فممكن ياخد من دقيقة لدقيقتين. سيب الصفحة مفتوحة.</p>
+  </section>
+
+  <section class="card" id="result">
+    <div id="viewer"><span class="vbadge">اسحب للف، واعمل زوم بالصبعين</span></div>
+    <div class="row">
+      <a class="btn" id="dlBtn" download="model.glb" href="#">حمّل المجسم .glb</a>
+      <button class="btn ghost" id="againBtn" type="button">صورة تانية</button>
+    </div>
+    <p class="hint" id="qualityHint"></p>
+  </section>
+
+  <div class="err" id="errBox"></div>
+
+  <footer>
+    المجسم بيتولد على موديل مفتوح المصدر بيشتغل على معالجات مجانية على Hugging Face.<br>
+    مفيش اشتراك ولا كارت، ومفيش صور بتتخزن عندنا.
+  </footer>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+/* ------------------------------------------------------------------
+   Backends, tried in order. Each: upload -> call(s) -> glb url.
+   ------------------------------------------------------------------ */
+const BACKENDS = [
+  {
+    id: 'WeReCooking2/Dust3R-TripoSR',
+    url: 'https://werecooking2-dust3r-triposr.hf.space',
+    label: 'TripoSR',
+    steps: async (f, ui) => {
+      ui.stage(2);
+      const up = await uploadFile('https://werecooking2-dust3r-triposr.hf.space', f);
+      const pre = await callApi('https://werecooking2-dust3r-triposr.hf.space', 'preprocess', [up, true, 0.85], ui);
+      ui.stage(3);
+      const img = pre[0];
+      const out = await callApi('https://werecooking2-dust3r-triposr.hf.space', 'generate', [img, 256], ui);
+      return out[0];
+    }
+  }
+];
+
+/* ---------------------------- gradio helpers ---------------------------- */
+function fileData(path, file) {
+  return { path, meta: { _type: 'gradio.FileData' }, orig_name: file.name, mime_type: file.type || 'image/jpeg', size: file.size, is_stream: false };
+}
+
+async function uploadFile(base, file) {
+  const fd = new FormData();
+  fd.append('files', file, file.name || 'photo.jpg');
+  const res = await fetch(base + '/gradio_api/upload?upload_id=' + Math.random().toString(36).slice(2), { method: 'POST', body: fd });
+  if (!res.ok) throw new Error('فشل رفع الصورة (' + res.status + ')');
+  const paths = await res.json();
+  if (!Array.isArray(paths) || !paths[0]) throw new Error('رفع الصورة رجع نتيجة غير مفهومة');
+  return fileData(paths[0], file);
+}
+
+async function callApi(base, apiName, data, ui) {
+  const start = await fetch(base + '/gradio_api/call/' + apiName, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ data })
+  });
+  if (!start.ok) {
+    let msg = '';
+    try { msg = (await start.json()).detail || ''; } catch (e) { msg = await start.text().catch(() => ''); }
+    throw new Error(msg || ('الخدمة رجعت خطأ ' + start.status));
+  }
+  const { event_id } = await start.json();
+  const res = await fetch(base + '/gradio_api/call/' + apiName + '/' + event_id);
+  if (!res.ok || !res.body) throw new Error('انقطع الاتصال بالخدمة');
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = '', done = null, failure = null;
+  while (true) {
+    const { value, done: eof } = await reader.read();
+    if (eof) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf('\n\n')) >= 0) {
+      const chunk = buf.slice(0, i); buf = buf.slice(i + 2);
+      let ev = 'message'; const lines = [];
+      for (const line of chunk.split('\n')) {
+        if (line.startsWith('event:')) ev = line.slice(6).trim();
+        else if (line.startsWith('data:')) lines.push(line.slice(5).trim());
+      }
+      const raw = lines.join('\n');
+      if (!raw) continue;
+      if (ev === 'error') { failure = raw; }
+      else if (ev === 'complete') { try { done = JSON.parse(raw); } catch (e) { failure = raw; } }
+      else if (ui) ui.tick();
+    }
+  }
+  if (failure) {
+    let m = failure;
+    try { const j = JSON.parse(failure); m = j.error || j.detail || failure; } catch (e) {}
+    throw new Error(String(m));
+  }
+  if (!done) throw new Error('الخدمة ماردّتش بنتيجة');
+  return done.data || done;
+}
+
+/* ------------------------------- UI state ------------------------------- */
+const $ = (id) => document.getElementById(id);
+const drop = $('drop'), fileInput = $('file'), previewBox = $('previewBox'), preview = $('preview');
+const goBtn = $('goBtn'), clearBtn = $('clearBtn'), uploadCard = $('uploadCard');
+const progressCard = $('progress'), resultCard = $('result'), errBox = $('errBox');
+const stages = [$('st1'), $('st2'), $('st3')];
+let pickedFile = null, running = false, timerId = null, t0 = 0;
+
+function fmt(ms) {
+  const s = Math.floor(ms / 1000);
+  if (s < 60) return s + ' ثانية';
+  return Math.floor(s / 60) + ' د ' + (s % 60) + ' ث';
+}
+function stage(n) {
+  stages.forEach((el, idx) => {
+    el.classList.toggle('done', idx + 1 < n);
+    el.classList.toggle('active', idx + 1 === n);
+  });
+}
+function setErr(msg) {
+  if (!msg) { errBox.classList.remove('on'); errBox.textContent = ''; return; }
+  errBox.textContent = msg; errBox.classList.add('on');
+}
+
+/* --------------------------- image preparation --------------------------- */
+async function shrink(file, max = 1024) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => {
+      const im = new Image();
+      im.onload = () => res(im); im.onerror = rej; im.src = url;
+    });
+    const scale = Math.min(1, max / Math.max(img.width, img.height));
+    if (scale >= 1 && file.size < 1.2e6) return file;
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    const blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.92));
+    return new File([blob], 'photo.jpg', { type: 'image/jpeg' });
+  } finally { URL.revokeObjectURL(url); }
+}
+
+function pick(file) {
+  if (!file) return;
+  if (!/^image\//.test(file.type)) { setErr('اختار صورة (jpg أو png).'); return; }
+  setErr('');
+  pickedFile = file;
+  preview.src = URL.createObjectURL(file);
+  previewBox.classList.add('on');
+  drop.style.display = 'none';
+  $('fileName').textContent = file.name || 'صورة';
+  $('fileSub').textContent = Math.round(file.size / 1024) + ' كيلوبايت';
+  goBtn.disabled = false;
+  resultCard.classList.remove('on');
+  progressCard.classList.remove('on');
+}
+
+drop.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', (e) => pick(e.target.files[0]));
+['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', (e) => { if (e.dataTransfer.files[0]) pick(e.dataTransfer.files[0]); });
+
+clearBtn.addEventListener('click', () => {
+  pickedFile = null; fileInput.value = '';
+  previewBox.classList.remove('on'); drop.style.display = 'flex';
+  goBtn.disabled = true; resultCard.classList.remove('on'); progressCard.classList.remove('on');
+  setErr('');
+});
+
+/* --------------------------------- run ---------------------------------- */
+goBtn.addEventListener('click', async () => {
+  if (!pickedFile || running) return;
+  running = true; goBtn.disabled = true; setErr('');
+  uploadCard.style.display = 'none';
+  progressCard.classList.add('on'); resultCard.classList.remove('on');
+  t0 = Date.now(); stage(1);
+  $('timer').textContent = '٠ ثانية';
+  timerId = setInterval(() => { $('timer').textContent = fmt(Date.now() - t0); }, 500);
+  const ui = { stage, tick() {} };
+
+  let lastErr = null;
+  for (const b of BACKENDS) {
+    try {
+      const file = await shrink(pickedFile);
+      const glb = await b.steps(file, ui);
+      const url = (glb && (glb.url || glb.path)) || (typeof glb === 'string' ? glb : null);
+      if (!url) throw new Error('مالقيتش ملف المجسم في الرد');
+      await showModel(url);
+      $('qualityHint').textContent = 'اتعمل بموديل ' + b.label + ' في ' + fmt(Date.now() - t0) + '.';
+      progressCard.classList.remove('on'); resultCard.classList.add('on');
+      lastErr = null;
+      break;
+    } catch (e) {
+      console.error(b.id, e);
+      lastErr = e;
+    }
+  }
+  clearInterval(timerId); timerId = null;
+  running = false;
+  if (lastErr) {
+    progressCard.classList.remove('on');
+    uploadCard.style.display = 'block';
+    goBtn.disabled = false;
+    setErr('مش قادر أطلع المجسم دلوقتي: ' + (lastErr.message || lastErr) + ' جرّب تاني بعد شوية.');
+  }
+});
+
+$('againBtn').addEventListener('click', () => {
+  resultCard.classList.remove('on');
+  uploadCard.style.display = 'block';
+  goBtn.disabled = !pickedFile;
+  clearBtn.click();
+  uploadCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+});
+
+/* -------------------------------- viewer -------------------------------- */
+const holder = $('viewer');
+let renderer, scene, camera, controls, current = null;
+
+function initViewer() {
+  if (renderer) return;
+  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(holder.clientWidth, holder.clientHeight, false);
+  holder.appendChild(renderer.domElement);
+
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(38, 1, 0.01, 100);
+  camera.position.set(0, 0.6, 3);
+
+  scene.add(new THREE.HemisphereLight(0xdfefff, 0x2a3340, 2.2));
+  const key = new THREE.DirectionalLight(0xffffff, 2.4); key.position.set(2, 3, 2); scene.add(key);
+  const fill = new THREE.DirectionalLight(0x88bbff, 0.9); fill.position.set(-2, -1, -2); scene.add(fill);
+  const rim = new THREE.DirectionalLight(0x3ddc9a, 0.7); rim.position.set(0, 2, -3); scene.add(rim);
+
+  controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true; controls.dampingFactor = 0.08;
+  controls.minDistance = 0.4; controls.maxDistance = 12;
+  controls.autoRotate = true; controls.autoRotateSpeed = 1.2;
+
+  const resize = () => {
+    const w = holder.clientWidth, h = holder.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+  };
+  new ResizeObserver(resize).observe(holder);
+  resize();
+
+  (function loop() { requestAnimationFrame(loop); controls.update(); renderer.render(scene, camera); })();
+}
+
+async function showModel(url) {
+  initViewer();
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('فشل تحميل ملف المجسم (' + res.status + ')');
+  const buf = await res.arrayBuffer();
+  const gltf = await new GLTFLoader().parseAsync(buf, '');
+  if (current) { scene.remove(current); current.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+  const obj = gltf.scene;
+  obj.traverse(o => { if (o.isMesh && o.material) { o.material.side = THREE.FrontSide; o.material.needsUpdate = true; } });
+  const box = new THREE.Box3().setFromObject(obj);
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  obj.position.sub(center);
+  const s = 2.2 / Math.max(size.x, size.y, size.z || 1);
+  obj.scale.setScalar(s);
+  current = obj; scene.add(obj);
+  controls.target.set(0, 0, 0); controls.update();
+
+  const blob = new Blob([buf], { type: 'model/gltf-binary' });
+  const dl = $('dlBtn');
+  dl.href = URL.createObjectURL(blob);
+  dl.download = 'model.glb';
+}
+</script>
+</body>
+</html>
