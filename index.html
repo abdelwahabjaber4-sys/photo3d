@@ -28,7 +28,9 @@
     display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
     border:2px dashed #2b3b4f;border-radius:14px;padding:34px 16px;cursor:pointer;
     transition:border-color .15s, background .15s; text-align:center; min-height:180px;
+    position:relative; overflow:hidden;
   }
+  .fileInput{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:0}
   .drop:hover,.drop.over{border-color:var(--accent);background:#0e1a19}
   .drop .ico{font-size:34px;line-height:1}
   .drop b{font-size:17px;font-weight:600}
@@ -89,7 +91,7 @@
       <div class="ico">🖼️</div>
       <b>اختار صورة أو اسحبها هنا</b>
       <span>أفضل نتيجة: حاجة واحدة في الصورة، والخلفية بسيطة</span>
-      <input type="file" id="file" accept="image/*" hidden>
+      <input type="file" id="file" accept="image/*" class="fileInput" aria-label="اختار صورة">
     </div>
     <div id="previewBox">
       <img id="preview" alt="الصورة المختارة">
@@ -304,7 +306,6 @@ function pick(file) {
   progressCard.classList.remove('on');
 }
 
-drop.addEventListener('click', () => fileInput.click());
 fileInput.addEventListener('change', (e) => pick(e.target.files[0]));
 ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
 ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
