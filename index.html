@@ -194,10 +194,24 @@ function fileData(path, file) {
   return { path, meta: { _type: 'gradio.FileData' }, orig_name: file.name, mime_type: file.type || 'image/jpeg', size: file.size, is_stream: false };
 }
 
+const prefixCache = new Map();
+async function apiPrefix(base) {
+  if (prefixCache.has(base)) return prefixCache.get(base);
+  for (const p of ['/gradio_api', '']) {
+    try {
+      const r = await fetch(base + p + '/info', { method: 'GET' });
+      if (r.ok) { prefixCache.set(base, p); return p; }
+    } catch (e) {}
+  }
+  prefixCache.set(base, '/gradio_api');
+  return '/gradio_api';
+}
+
 async function uploadFile(base, file) {
+  const pre = await apiPrefix(base);
   const fd = new FormData();
   fd.append('files', file, file.name || 'photo.jpg');
-  const res = await fetch(base + '/gradio_api/upload?upload_id=' + Math.random().toString(36).slice(2), { method: 'POST', body: fd });
+  const res = await fetch(base + pre + '/upload?upload_id=' + Math.random().toString(36).slice(2), { method: 'POST', body: fd });
   if (!res.ok) throw new Error('فشل رفع الصورة (' + res.status + ')');
   const paths = await res.json();
   if (!Array.isArray(paths) || !paths[0]) throw new Error('رفع الصورة رجع نتيجة غير مفهومة');
@@ -205,7 +219,8 @@ async function uploadFile(base, file) {
 }
 
 async function callApi(base, apiName, data, ui) {
-  const start = await fetch(base + '/gradio_api/call/' + apiName, {
+  const pre = await apiPrefix(base);
+  const start = await fetch(base + pre + '/call/' + apiName, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ data })
@@ -216,7 +231,7 @@ async function callApi(base, apiName, data, ui) {
     throw new Error(msg || ('الخدمة رجعت خطأ ' + start.status));
   }
   const { event_id } = await start.json();
-  const res = await fetch(base + '/gradio_api/call/' + apiName + '/' + event_id);
+  const res = await fetch(base + pre + '/call/' + apiName + '/' + event_id);
   if (!res.ok || !res.body) throw new Error('انقطع الاتصال بالخدمة');
   const reader = res.body.getReader();
   const dec = new TextDecoder();
@@ -300,7 +315,8 @@ function pick(file) {
   previewBox.classList.add('on');
   drop.style.display = 'none';
   $('fileName').textContent = file.name || 'صورة';
-  $('fileSub').textContent = Math.round(file.size / 1024) + ' كيلوبايت';
+  const kb = file.size / 1024;
+  $('fileSub').textContent = kb >= 1024 ? (kb / 1024).toFixed(1) + ' ميجا' : Math.max(1, Math.round(kb)) + ' كيلوبايت';
   goBtn.disabled = false;
   resultCard.classList.remove('on');
   progressCard.classList.remove('on');
